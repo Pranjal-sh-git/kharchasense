@@ -981,3 +981,155 @@ describe('Controller Handlers for All 4 Analytics Endpoints', () => {
     }
   });
 });
+
+// ─── 14. Prototype-Safe Category Key Handling Regression Tests ─────────────────
+
+describe('Special & Prototype Category Key Handling', () => {
+  const SPECIAL_CATEGORY_TRANSACTIONS = [
+    {
+      user: TEST_USER_ID,
+      title: 'Groceries Supermarket',
+      amount: 120.00,
+      category: 'Food',
+      date: '2026-10-02T10:00:00.000Z',
+      recurring: false
+    },
+    {
+      user: TEST_USER_ID,
+      title: 'Proto Expense One',
+      amount: 75.50,
+      category: '__proto__',
+      date: '2026-10-03T11:00:00.000Z',
+      recurring: false
+    },
+    {
+      user: TEST_USER_ID,
+      title: 'Constructor Expense One',
+      amount: 40.00,
+      category: 'constructor',
+      date: '2026-10-04T12:00:00.000Z',
+      recurring: true
+    },
+    {
+      user: TEST_USER_ID,
+      title: 'toString Expense',
+      amount: 30.00,
+      category: 'toString',
+      date: '2026-10-05T13:00:00.000Z',
+      recurring: false
+    },
+    {
+      user: TEST_USER_ID,
+      title: 'Dinner Cafe',
+      amount: 80.00,
+      category: 'Food',
+      date: '2026-10-06T19:00:00.000Z',
+      recurring: false
+    },
+    {
+      user: TEST_USER_ID,
+      title: 'Proto Expense Two',
+      amount: 24.50,
+      category: '__proto__',
+      date: '2026-10-07T09:30:00.000Z',
+      recurring: false
+    },
+    {
+      user: TEST_USER_ID,
+      title: 'Constructor Expense Two',
+      amount: 10.00,
+      category: 'constructor',
+      date: '2026-10-08T15:00:00.000Z',
+      recurring: false
+    }
+  ];
+
+  it('calculateCategoryTotals safely aggregates __proto__, constructor, toString, and Food', () => {
+    const totals = analyticsService.calculateCategoryTotals(SPECIAL_CATEGORY_TRANSACTIONS);
+
+    assert.deepStrictEqual(
+      Object.keys(totals).sort(),
+      ['Food', '__proto__', 'constructor', 'toString'].sort()
+    );
+    assert.strictEqual(Object.hasOwn(totals, '__proto__'), true);
+    assert.strictEqual(Object.hasOwn(totals, 'constructor'), true);
+    assert.strictEqual(Object.hasOwn(totals, 'toString'), true);
+    assert.strictEqual(Object.hasOwn(totals, 'Food'), true);
+
+    assert.strictEqual(totals['__proto__'], 100.00);
+    assert.strictEqual(totals['constructor'], 50.00);
+    assert.strictEqual(totals['toString'], 30.00);
+    assert.strictEqual(totals['Food'], 200.00);
+
+    // Ensure Object.prototype is never polluted
+    assert.strictEqual(Object.prototype.total, undefined);
+    assert.strictEqual(Object.prototype.count, undefined);
+
+    // Ensure JSON serialization preserves all category keys
+    const serialized = JSON.stringify(totals);
+    const parsed = JSON.parse(serialized);
+    assert.strictEqual(Object.hasOwn(parsed, '__proto__'), true);
+    assert.strictEqual(parsed['__proto__'], 100.00);
+    assert.strictEqual(parsed['constructor'], 50.00);
+    assert.strictEqual(parsed['toString'], 30.00);
+    assert.strictEqual(parsed['Food'], 200.00);
+  });
+
+  it('calculateCategoryMetrics safely aggregates totals, counts, and breakdown for special category keys', () => {
+    const metrics = analyticsService.calculateCategoryMetrics(SPECIAL_CATEGORY_TRANSACTIONS);
+
+    assert.strictEqual(metrics.totalSpending, 380.00);
+    assert.strictEqual(metrics.totalExpenses, 380.00);
+    assert.strictEqual(metrics.totalCount, 7);
+    assert.strictEqual(metrics.totalTransactions, 7);
+    assert.strictEqual(metrics.categories.length, 4);
+
+    assert.deepStrictEqual(metrics.labels, ['Food', '__proto__', 'constructor', 'toString']);
+    assert.deepStrictEqual(metrics.data, [200.00, 100.00, 50.00, 30.00]);
+    assert.deepStrictEqual(metrics.datasets[0].data, [200.00, 100.00, 50.00, 30.00]);
+
+    for (const cat of ['Food', '__proto__', 'constructor', 'toString']) {
+      assert.strictEqual(Object.hasOwn(metrics.totals, cat), true);
+      assert.strictEqual(Object.hasOwn(metrics.counts, cat), true);
+      assert.strictEqual(Object.hasOwn(metrics.percentages, cat), true);
+      assert.strictEqual(Object.hasOwn(metrics.averages, cat), true);
+      assert.strictEqual(Object.hasOwn(metrics.standardDeviations, cat), true);
+    }
+
+    assert.strictEqual(metrics.totals['Food'], 200.00);
+    assert.strictEqual(metrics.totals['__proto__'], 100.00);
+    assert.strictEqual(metrics.totals['constructor'], 50.00);
+    assert.strictEqual(metrics.totals['toString'], 30.00);
+
+    assert.strictEqual(metrics.counts['Food'], 2);
+    assert.strictEqual(metrics.counts['__proto__'], 2);
+    assert.strictEqual(metrics.counts['constructor'], 2);
+    assert.strictEqual(metrics.counts['toString'], 1);
+
+    assert.strictEqual(metrics.percentages['Food'], 52.63);
+    assert.strictEqual(metrics.percentages['__proto__'], 26.32);
+    assert.strictEqual(metrics.percentages['constructor'], 13.16);
+    assert.strictEqual(metrics.percentages['toString'], 7.89);
+
+    assert.strictEqual(metrics.averages['Food'], 100.00);
+    assert.strictEqual(metrics.averages['__proto__'], 50.00);
+    assert.strictEqual(metrics.averages['constructor'], 25.00);
+    assert.strictEqual(metrics.averages['toString'], 30.00);
+
+    assert.strictEqual(metrics.standardDeviations['Food'], 20.00);
+    assert.strictEqual(metrics.standardDeviations['__proto__'], 25.50);
+    assert.strictEqual(metrics.standardDeviations['constructor'], 15.00);
+    assert.strictEqual(metrics.standardDeviations['toString'], 0);
+
+    // Ensure Object.prototype is never polluted
+    assert.strictEqual(Object.prototype.total, undefined);
+    assert.strictEqual(Object.prototype.count, undefined);
+
+    // Ensure JSON serialization round-trip preserves valid analytics output
+    const parsed = JSON.parse(JSON.stringify(metrics));
+    assert.strictEqual(parsed.categories.length, 4);
+    assert.strictEqual(parsed.totals['__proto__'], 100.00);
+    assert.strictEqual(parsed.counts['constructor'], 2);
+    assert.strictEqual(parsed.totals['toString'], 30.00);
+  });
+});

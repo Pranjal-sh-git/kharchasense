@@ -259,14 +259,14 @@ function calculateCategoryTotals(transactions) {
   if (!Array.isArray(transactions) || transactions.length === 0) {
     return {};
   }
-  const totals = {};
+  const totals = Object.create(null);
   for (const t of transactions) {
     if (!t || typeof t !== 'object' || Array.isArray(t)) {
       continue;
     }
     const category = extractCategory(t);
     const amount = extractValidAmount(t);
-    const current = totals[category] || 0;
+    const current = Object.hasOwn(totals, category) ? totals[category] : 0;
     totals[category] = Number((current + amount).toFixed(2));
   }
   return totals;
@@ -472,7 +472,7 @@ function calculateCategoryMetrics(transactions) {
   const overallAvg = totalCount > 0 ? Number((totalSpending / totalCount).toFixed(2)) : 0;
   const overallStdDev = calculateStandardDeviation(transactions);
 
-  const catMap = {};
+  const catMap = Object.create(null);
 
   for (const t of transactions) {
     if (!t || typeof t !== 'object' || Array.isArray(t)) {
@@ -480,7 +480,7 @@ function calculateCategoryMetrics(transactions) {
     }
     const cat = extractCategory(t);
     const amt = extractValidAmount(t);
-    if (!catMap[cat]) {
+    if (!Object.hasOwn(catMap, cat)) {
       catMap[cat] = { total: 0, count: 0, amounts: [] };
     }
     catMap[cat].total += amt;
@@ -492,11 +492,11 @@ function calculateCategoryMetrics(transactions) {
   // Sort categories by total spending descending
   categoryNames.sort((a, b) => catMap[b].total - catMap[a].total);
 
-  const totals = {};
-  const counts = {};
-  const percentages = {};
-  const averages = {};
-  const standardDeviations = {};
+  const totals = Object.create(null);
+  const counts = Object.create(null);
+  const percentages = Object.create(null);
+  const averages = Object.create(null);
+  const standardDeviations = Object.create(null);
   const categories = [];
 
   for (const cat of categoryNames) {

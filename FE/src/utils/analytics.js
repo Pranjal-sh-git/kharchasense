@@ -69,7 +69,7 @@ export function calculateTotalTransactions(transactions) {
 export function calculateCategoryTotals(transactions) {
     if (!Array.isArray(transactions) || transactions.length === 0) return {};
 
-    const totals = {};
+    const totals = Object.create(null);
     for (const transaction of transactions) {
         if (!transaction || typeof transaction !== 'object' || Array.isArray(transaction)) continue;
 
@@ -79,7 +79,7 @@ export function calculateCategoryTotals(transactions) {
                 : 'Uncategorized';
 
         const amount = extractValidAmount(transaction);
-        const current = totals[category] || 0;
+        const current = Object.hasOwn(totals, category) ? totals[category] : 0;
         totals[category] = Number((current + amount).toFixed(2));
     }
 
