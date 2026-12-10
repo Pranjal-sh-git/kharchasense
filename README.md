@@ -10,7 +10,6 @@
 |---|---|---|
 | 🚀 **Frontend Application (`FE/` — React + Vite)** | [https://kharchasense.vercel.app](https://kharchasense.vercel.app) | Production React SPA deployed on Vercel |
 | ⚙️ **Backend REST API (`CE2/` — Express 5)** | [https://kharchasense-api.vercel.app](https://kharchasense-api.vercel.app) | Production Express REST API deployed on Vercel |
-| 🩺 **Backend Health Probe** | [https://kharchasense-api.vercel.app/api/health](https://kharchasense-api.vercel.app/api/health) | Live API uptime & health check endpoint |
 
 ---
 
