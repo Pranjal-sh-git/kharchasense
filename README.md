@@ -42,7 +42,7 @@ Glassmorphism authentication modal supporting dual-mode Sign In and Account Crea
 ---
 
 ### 4. 📊 Overview Dashboard & Expense Summary
-Central command center featuring high-level KPI cards (*Total Expenses*, *Transactions*, *Anomalies*, *Top Category*, *Recurring Commitments*), native HTML5 Canvas daily spending trend line chart, category donut distribution, recurring-vs-one-off spending split, and recent activity feed.
+Central command center featuring high-level KPI cards (*Total Expenses*, *Transactions*, *Anomalies*, *Top Category*, *Recurring Commitments*), interactive daily spending trend line chart, category donut distribution, recurring-vs-one-off spending split, and recent activity feed (`Chart.js` in `FE/` with UI parity to `CE1/`).
 
 ![Overview Dashboard](CE1/frontend/screenshots/Screenshot%202026-10-31%20213952.png)
 
@@ -159,7 +159,7 @@ KharchaSense pairs a **React + Vite (`FE/`)** frontend alongside the original **
 | **Cross-Origin Security** | CORS | `^2.8.5` | Origin allowlist middleware restricting access to configured frontend origins |
 | **Environment Config** | dotenv | `^16.4.7` | Environment variable injection from `.env` configuration files |
 | **Development Tooling** | nodemon | `^3.1.9` | Automated server restarts during local backend development |
-| **Test Suite** | Node.js Test Runner | Native `node --test` | Automated unit, integration, and persistence test runner (`141` tests / `37` suites) |
+| **Test Suite** | Node.js Test Runner | Native `node --test` | Automated backend (`141` tests / `37` suites in `CE2/`) and frontend utility (`13` tests / `3` suites in `FE/`) test runner |
 | **Backend Hosting** | Render | Cloud Web Service | Cloud web service hosting the Node.js/Express REST API |
 | **Frontend Hosting** | Netlify | Global CDN | Static asset hosting for the presentation layer |
 
@@ -241,43 +241,43 @@ KharchaSense implements an enterprise-grade **Three-Tier Model-View-Controller (
 
 ### 1. Application Boot & Lifecycle
 ```
-App Mount (FE/ React Router & Providers  or  CE1/frontend DOMContentLoaded)
+App Mount (FE/src/App.jsx — React Router & Context Providers)
   │
-  ├── Token Discovery & Validation
+  ├── Token Discovery & Validation (AuthContext.jsx & api/client.js)
   │     ├── Checks localStorage for stored session token ('kharchaSenseToken')
   │     └── If token exists:
   │           ├── GET /api/auth/me verifies session validity with backend
-  │           └── Hydrates authenticated user profile in navbar
+  │           └── Hydrates authenticated user profile in DashboardLayout navbar
   │
-  ├── Views & Modules Ready
-  │     ├── LandingPage       → Marketing hero, interactive preview, auth entry
-  │     ├── OverviewPage      → KPI metric cards, charts, recurring breakdown, recent feed
-  │     ├── AnalyticsPage     → Daily/category Chart.js charts & category budget shares
-  │     ├── TransactionsPage  → Add/Edit modal, multi-filters, table & CSV bulk import
-  │     ├── AnomalyInsights   → Outlier rate summary, flagged cards & Z-score insights
-  │     └── DateRangePicker   → Global date range presets and custom filter controls
+  ├── Protected & Public Routes Ready
+  │     ├── LandingPage        → Marketing hero, interactive preview, auth modal trigger
+  │     ├── OverviewPage       → KPI metric cards, Chart.js charts, recurring card, recent feed
+  │     ├── AnalyticsPage      → Daily/category Chart.js charts & category budget insights
+  │     ├── TransactionsPage   → Add/Edit modal, multi-filters, table & CSV bulk import
+  │     ├── AnomalyInsightsPage→ Outlier rate summary, flagged cards & Z-score insights
+  │     └── DateRangePicker    → Global DateRangeContext presets & custom filter controls
   │
-  └── Initial Data Hydration
-        ├── GET /api/transactions?limit=100&page=1 → Loads user transactions from MongoDB
+  └── Initial Data Hydration (TransactionContext.jsx & analyticsApi.js)
+        ├── GET /api/transactions?limit=100&page=1 → Loads paginated user transactions from MongoDB
         ├── GET /api/analytics/summary             → Hydrates total expenditure & KPI metrics
-        ├── GET /api/analytics/categories          → Populates Category Donut/Bar charts
-        ├── GET /api/analytics/trends              → Draws Daily Spending Line chart
-        ├── GET /api/analytics/recurring           → Populates Recurring Expense breakdown card
+        ├── GET /api/analytics/categories          → Populates Category Donut/Bar Chart.js charts
+        ├── GET /api/analytics/trends              → Draws Daily Spending Line Chart.js chart
+        ├── GET /api/analytics/recurring           → Populates RecurringComparisonCard
         ├── GET /api/anomalies?flaggedOnly=true    → Renders flagged outlier transactions
         └── GET /api/anomalies/summary             → Hydrates anomaly rate & severity stats
 ```
 
 ### 2. Authentication Flow
 ```
-User Action: Submit Sign In or Create Account Form
+User Action: Submit Sign In or Create Account Form (AuthModal.jsx)
   │
   ├── Client-Side Form Validation (Email format, password length >= 6 chars)
   │
-  ├── HTTP POST Request:
+  ├── HTTP POST Request via Axios (FE/src/api/authApi.js & client.js):
   │     ├── Registration: POST /api/auth/register  { name, email, password }
   │     └── Login:        POST /api/auth/login     { email, password }
   │
-  ├── Express Application Layer (authController.js)
+  ├── Express Application Layer (CE2/controllers/authController.js)
   │     ├── Registration:
   │     │     ├── Check for existing user with same email (409 Conflict if found)
   │     │     ├── User Schema pre('save') hook salts and hashes password via bcryptjs (10 rounds)
@@ -295,11 +295,11 @@ User Action: Submit Sign In or Create Account Form
   ├── HTTP 200/201 Response
   │     └── Payload: { success: true, token: "ey...", user: { id, name, email } }
   │
-  └── Frontend Session Activation
+  └── Frontend Session Activation (AuthContext.jsx)
         ├── Stores token in localStorage ('kharchaSenseToken')
-        ├── Attaches Bearer token via apiClient interceptor
-        ├── Closes authentication modal cleanly
-        ├── Navigates from Landing Page to Dashboard
+        ├── Attaches Bearer token via Axios request interceptor (FE/src/api/client.js)
+        ├── Closes AuthModal cleanly
+        ├── Navigates from LandingPage to /overview
         └── Loads user's isolated MongoDB transactions and analytics
 ```
 
@@ -307,23 +307,23 @@ User Action: Submit Sign In or Create Account Form
 ```
 User Action: Add, Edit, or Delete Transaction
   │
-  ├── Frontend Action Handler (AddTransactionForm / EditTransactionModal / TransactionTable)
-  │     ├── Normalizes inputs (converts amount to positive Float, standardizes ISO date)
-  │     └── Selects API method:
+  ├── Frontend Action Handler (AddTransactionForm.jsx / EditTransactionModal.jsx / TransactionTable.jsx)
+  │     ├── Validates & normalizes inputs via FE/src/utils/validators.js
+  │     └── Calls TransactionContext CRUD action → FE/src/api/transactionsApi.js:
   │           ├── Create: POST   /api/transactions
   │           ├── Update: PUT    /api/transactions/:id
   │           └── Delete: DELETE /api/transactions/:id
   │
-  ├── API Client (apiClient.js)
+  ├── Axios Client (FE/src/api/client.js)
   │     ├── Attaches HTTP Header: Authorization: Bearer <jwt_token>
-  │     └── Executes fetch() to Express backend
+  │     └── Executes Axios request to Express backend (VITE_API_URL)
   │
-  ├── Express Router & Middleware (authMiddleware.protect)
+  ├── Express Router & Middleware (CE2/middleware/authMiddleware.js → protect)
   │     ├── Extracts Bearer token from Authorization header (rejects with 401 if missing)
   │     ├── jwt.verify() validates cryptographic signature against JWT_SECRET
   │     └── Injects verified user into request context: req.user = { id: decoded.id }
   │
-  ├── Transaction Controller (transactionController.js)
+  ├── Transaction Controller (CE2/controllers/transactionController.js)
   │     ├── CREATE: Instantiates Transaction with { ...body, user: req.user.id }
   │     ├── UPDATE: Validates ownership with findOneAndUpdate({ _id: id, user: req.user.id })
   │     ├── DELETE: Validates ownership with findOneAndDelete({ _id: id, user: req.user.id })
@@ -334,77 +334,74 @@ User Action: Add, Edit, or Delete Transaction
   │
   ├── HTTP Response (200 OK / 201 Created)
   │
-  └── UI State Synchronization (refreshApp())
-        ├── Updates local in-memory dataset
-        ├── Re-fetches fresh analytics and anomaly statistics from backend
-        ├── Re-renders table rows, metrics cards, and Canvas charts
-        └── Displays success toast notification to user
+  └── React State Synchronization (TransactionContext.jsx)
+        ├── Updates rawTransactions state cleanly
+        ├── Re-fetches fresh analytics & anomaly data via refreshAnalytics()
+        ├── Re-renders TransactionTable, OverviewMetricCards, and Chart.js visualizations
+        └── Displays feedback via ToastContext
 ```
 
 ### 4. CSV Bulk Import & Template Flow
 ```
-User Action: "Import CSV" button clicked in Transactions view
+User Action: "Import CSV" button clicked in TransactionsPage (CsvImportActions.jsx)
   │
   ├── Hidden <input type="file" accept=".csv"> triggered
   ├── User selects a local .csv file
   ├── FileReader reads file contents as UTF-8 text
   │
-  ├── Client-Side Parsing & Validation (csvImport.js)
+  ├── Client-Side Parsing & Validation (FE/src/utils/csv.js → parseCSV)
   │     ├── Parses RFC 4180 comma-separated and quoted fields
   │     ├── Normalizes headers: title, amount, category, date, recurring
-  │     ├── Validates each row:
-  │     │     ├── Date format verified (YYYY-MM-DD)
-  │     │     ├── Amount verified as positive float
-  │     │     └── Category checked against recognized taxonomy
-  │     └── Identifies invalid records and compiles skipped-row report
+  │     ├── Validates each row (date format YYYY-MM-DD, positive amount, required fields)
+  │     └── Compiles valid transactions and skipped-row report
   │
-  ├── Batch Submission to Backend
+  ├── Batch Submission to Backend (transactionsApi.js → importTransactionsApi)
   │     └── POST /api/transactions/import
   │           Header: Authorization: Bearer <jwt_token>
-  │           Body:   { transactions: [ { title, amount, category, date, isRecurring }, ... ] }
+  │           Body:   { transactions: [ { title, amount, category, date, recurring }, ... ] }
   │
-  ├── Express Controller (transactionController.importTransactions)
+  ├── Express Controller (CE2/controllers/transactionController.js → importTransactions)
   │     ├── Injects req.user.id into every validated transaction object
   │     ├── Filters intra-batch duplicate records
   │     ├── Executes atomic batch persistence: Transaction.insertMany(transactions)
-  │     └── Returns { success: true, count: X, skipped: Y }
+  │     └── Returns { success: true, importedCount: X, duplicatesSkipped: Y }
   │
   ├── UI Response
-  │     ├── refreshApp() re-hydrates all metrics, charts, and table rows
-  │     └── Toast Notification: "✓ Successfully imported X transactions (Y skipped)"
+  │     ├── TransactionContext syncs inserted records & calls refreshAnalytics()
+  │     └── Toast Notification reports imported count & any skipped rows
   │
   └── One-Click Sample Template Flow
-        ├── User clicks "Download Template"
-        ├── Generates standard CSV Blob: title,amount,category,date,recurring
+        ├── User clicks "Download Template" in CsvImportActions.jsx
+        ├── Uses standardized SAMPLE_CSV_CONTENT from FE/src/utils/csv.js
         └── Prompts automatic download of sample_transactions_template.csv
 ```
 
 ### 5. Analytics & Visualization Flow
 ```
-User Action: Date range altered (or Analytics tab selected)
+User Action: Date range altered in DateRangePicker.jsx (or Analytics/Overview tab selected)
   │
-  ├── Global date range coordinates dispatched: { from: '2026-01-01', to: '2026-01-31' }
+  ├── Global DateRangeContext updates: { from: '2026-01-01', to: '2026-01-31' }
   │
-  ├── Parallel Asynchronous Fetch via analyticsApiClient.js:
+  ├── Parallel Asynchronous Fetch via FE/src/api/analyticsApi.js (fetchAllDashboardAnalytics):
   │     ├── GET /api/analytics/summary?from=...&to=...
   │     ├── GET /api/analytics/categories?from=...&to=...
   │     ├── GET /api/analytics/trends?from=...&to=...
   │     └── GET /api/analytics/recurring?from=...&to=...
   │
-  ├── Backend Analytics Processing (analyticsService.js)
+  ├── Backend Analytics Processing (CE2/services/analyticsService.js)
   │     ├── Queries transactions filtered strictly by { user: req.user.id, date: { $gte, $lte } }
   │     ├── Computes KPI aggregations: Total spend, transaction count, average per transaction
   │     ├── Aggregates Category Breakdown: Category totals, frequency, and percentage of spend
-  │     ├── Calculates Time-Series Trends: Daily spend array and monthly spend aggregations
-  │     └── Aggregates Recurring Expenses: Committed subscription totals vs. discretionary spend
+  │     ├── Calculates Time-Series Trends: Daily spend array and chronological aggregations
+  │     └── Aggregates Recurring Expenses: Committed subscription totals vs. one-off spend
   │
-  ├── JSON Payloads returned to client
+  ├── JSON Payloads returned to React state (backendData in TransactionContext.jsx)
   │
-  └── Native HTML5 Canvas Rendering (charts.js)
-        ├── Daily / Monthly Trend: Paints responsive multi-point smooth bezier line chart with grid lines
-        ├── Category Distribution: Draws multi-segmented donut chart with interactive hover arcs
-        ├── Recurring vs One-Off: Paints comparative dual-bar chart with currency markers
-        └── Updates Overview KPI Cards: Total Spent, Daily Average, Top Category, Recurring Count
+  └── Chart.js & React Rendering (FE/src/components/)
+        ├── DailySpendingChart.jsx      → Responsive Chart.js line chart of daily expenditure
+        ├── CategoryBreakdownChart.jsx  → Chart.js doughnut/horizontal bar category breakdown
+        ├── RecurringComparisonCard.jsx → Recurring vs. one-off spending comparison bar
+        └── OverviewMetricCards.jsx     → Summary KPI cards (Total Spent, Avg, Top Category, Anomalies)
 ```
 
 ### 6. Statistical Anomaly Detection Engine (Z-Score)
@@ -414,16 +411,17 @@ Request: GET /api/anomalies (or /api/anomalies/summary)
   ├── Controller queries user transactions from MongoDB Atlas:
   │     Transaction.find({ user: req.user.id, date: { $gte: from, $lte: to } })
   │
-  ├── Execution in anomalyService.js:
+  ├── Execution in CE2/services/anomalyService.js (mirrored in FE/src/utils/anomaly.js for guest/fallback):
   │     │
-  │     ├── 1. Partition dataset by Category:
+  │     ├── 1. Partition dataset by normalized Category:
   │     │      { Groceries: [...], Subscriptions: [...], Dining: [...], Utilities: [...] }
   │     │
-  │     ├── 2. Evaluate Baseline Validity per Category:
-  │     │      - Requires at least MIN_BASELINE_COUNT = 3 records to evaluate an entry
-  │     │      - If baseline count < 3: Transactions classified as normal (insufficient baseline)
+  │     ├── 2. Leave-One-Out Baseline Selection:
+  │     │      - Excludes the evaluated transaction x_i from its own category baseline (prevents self-masking)
+  │     │      - Requires at least MIN_BASELINE_COUNT = 3 peer records to evaluate an entry
+  │     │      - If peer baseline count < 3: Classified as normal (insufficient baseline)
   │     │
-  │     ├── 3. Statistical Baseline Calculation:
+  │     ├── 3. Statistical Baseline Calculation (on peer amounts):
   │     │      ├── Arithmetic Mean (μ):
   │     │      │     μ = ( ∑ amount ) / N
   │     │      │
@@ -431,7 +429,7 @@ Request: GET /api/anomalies (or /api/anomalies/summary)
   │     │      │     σ = √( [ ∑ (amount - μ)² ] / N )
   │     │      │
   │     │      └── Zero-Variance Safeguard:
-  │     │             If σ === 0 (all transactions in category identical):
+  │     │             If σ === 0 (all peer transactions in category identical):
   │     │             Set Z-Score = 0 to prevent division by zero or false outlier flags
   │     │
   │     ├── 4. Individual Transaction Evaluation:
@@ -444,39 +442,38 @@ Request: GET /api/anomalies (or /api/anomalies/summary)
   │     │             severity  = |Z| >= 3.0 ? 'critical' : 'moderate'
   │     │
   │     └── 5. Dynamic Read-Time Output:
-  │            Returns decorated array with { isAnomaly, zScore, categoryMean, categoryStdDev }
+  │            Returns decorated array with { isAnomaly, zScore, categoryMean, categoryStandardDeviation, anomalyReason }
   │            (Note: Anomaly status is computed dynamically; no hardcoded flags are written to MongoDB)
   │
-  └── Presentation in anomalyView.js:
-        ├── Flags transaction rows in main table with warning indicator badges
-        └── Populates dedicated Anomaly Insights table with Z-Scores, deviations, and amounts
+  └── Presentation in React (AnomalyInsightsPage.jsx & TransactionTable.jsx):
+        ├── Flags anomalous transaction rows in TransactionTable with warning badges
+        └── Populates AnomalyInsightsPage cards & table with Z-Scores, deviations, and explanations
 ```
 
 ### 7. Offline Detection & Network Resilience Flow
 ```
 User Action: User interacts while Express backend or network connection is offline
   │
-  ├── Fetch attempt to backend fails (TypeError: Failed to fetch / HTTP 5xx / Timeout)
+  ├── Axios request to backend fails (Network Error / HTTP 5xx / Timeout)
   │
-  ├── Resilience Pipeline (apiClient.js):
-  │     ├── Catches network failure cleanly without crashing the runtime
-  │     ├── Prevents silent fallback writes to localStorage (prevents stale / diverged state)
-  │     └── Dispatches global 'api:connection-status' event: { online: false }
+  ├── Resilience Pipeline (FE/src/api/client.js & TransactionContext.jsx):
+  │     ├── Catches network failure cleanly without crashing the React runtime
+  │     ├── Prevents silent fallback writes to localStorage for authenticated users (prevents stale state)
+  │     └── Updates React state: connectionStatus ({ isOnline: false, isInMemory }) & unavailableError
   │
   ├── UI Feedback Updates:
-  │     ├── Top/Sidebar Connection Indicator: Switches to "Connection lost" (Red/Amber dot)
-  │     ├── In-Memory State Protection: Preserves existing displayed transactions without wiping
-  │     ├── Offline Banner: Displays #table-offline-banner above transaction table
-  │     │     "Server disconnected. Viewing cached session data. New entries cannot be saved."
-  │     ├── Form Buffer Retention: Add/Edit transaction modal retains inputs so user does not retype
-  │     └── Disables state-altering submission buttons until connection is restored
+  │     ├── DashboardLayout Sidebar Indicator: Switches to offline status ("Connection lost")
+  │     ├── In-Memory State Protection: Preserves previously loaded transactions when isInMemory = true
+  │     ├── ServerStatusBanner.jsx (#global-connection-banner): Displays connection warning & retry button
+  │     ├── ChartUnavailableState.jsx: Shows clear fallback notices inside chart cards when offline
+  │     └── Form State Retention: Add/Edit transaction modals retain inputs and surface error toasts on failure
   │
-  ├── Reconnection & Retry Cycle:
-  │     ├── User clicks "Retry Connection" button or automated ping polls GET /api/health
-  │     └── When backend responds with 200 OK:
-  │           ├── Connection Indicator updates to "Synced with server" (Green dot)
-  │           ├── Offline banner automatically dismisses
-  │           └── refreshApp() syncs all tables and charts directly from MongoDB Atlas
+  └── Reconnection & Retry Cycle:
+        ├── User clicks "Retry Connection" (#btn-banner-retry → retrySync())
+        └── When backend responds:
+              ├── connectionStatus updates back to { isOnline: true, statusMessage: 'Synced just now' }
+              ├── ServerStatusBanner automatically hides
+              └── TransactionContext re-syncs transactions and analytics from MongoDB Atlas
 ```
 
 ---
@@ -719,9 +716,12 @@ recurring-expense-anomaly-tracker/
 │
 ├── FE/                                # React Frontend Project (Converted from CE1)
 │   ├── index.html                     # Vite HTML shell
-│   ├── package.json                   # React, React Router, Axios, Chart.js, Tailwind CSS v4, Vite scripts
+│   ├── package.json                   # React, React Router, Axios, Chart.js, Tailwind CSS v4, Vite & test scripts
+│   ├── package-lock.json              # Deterministic frontend dependency lockfile
 │   ├── vite.config.js                 # Vite + Tailwind v4 dev server config (port 5173)
 │   ├── .env.example                   # Frontend environment template (VITE_API_URL)
+│   ├── tests/                         # Frontend unit test suite (Node.js Native Runner)
+│   │   └── anomaly.test.js            # Leave-one-out Z-score, special category keys & summary tests
 │   └── src/
 │       ├── main.jsx                   # React entry point & ordered CSS imports
 │       ├── App.jsx                    # React Router routes & global modal/context providers
@@ -731,8 +731,8 @@ recurring-expense-anomaly-tracker/
 │       ├── layouts/                   # Protected DashboardLayout (sidebar, top navbar, outlet)
 │       ├── pages/                     # LandingPage, OverviewPage, AnalyticsPage, TransactionsPage, AnomalyInsightsPage
 │       ├── components/                # Modals, forms, filters, table, charts, banners, cards
-│       ├── utils/                     # Reused formatters, validators, CSV, date range & analytics helpers
-│       ├── styles/                    # Stylesheets & Tailwind v4 entry
+│       ├── utils/                     # Formatters, validators, CSV, date range, analytics & anomaly helpers
+│       ├── styles/                    # Stylesheets & Tailwind v4 entry (tailwind.css)
 │       └── assets/                    # Static assets
 │
 └── docs/                              # Project Documentation Assets
@@ -756,8 +756,8 @@ Follow the instructions below to clone, configure, and run KharchaSense locally.
 ### Step 1: Clone the Repository
 
 ```bash
-git clone https://github.com/Pranjal-sh-git/recurring-expense-anomaly-tracker.git
-cd recurring-expense-anomaly-tracker
+git clone https://github.com/Pranjal-sh-git/kharchasense.git
+cd kharchasense
 ```
 
 ---
@@ -887,37 +887,39 @@ Open your browser and navigate to `http://localhost:8080`.
 
 ---
 
-### Step 7: Run Automated Backend Tests
+### Step 7: Run Automated Tests
 
-The project includes a comprehensive automated test suite powered by the native Node.js test runner:
+Both the backend (`CE2/`) and frontend (`FE/`) include automated test suites powered by the native Node.js test runner:
 
+**Backend tests (`CE2/`):**
 ```bash
 cd CE2
 npm test
 ```
 
-To run a static syntax and syntax consistency check across server files:
+To run a static syntax check across core server files:
 ```bash
 npm run check
+```
+
+**Frontend utility tests (`FE/`):**
+```bash
+cd FE
+npm test
 ```
 
 ---
 
 ## 🧪 Testing & Quality Assurance
 
-KharchaSense incorporates rigorous automated testing covering all layers of the backend application:
+KharchaSense incorporates automated testing across both the `CE2/` Express backend and `FE/` React utility modules:
 
-```
-ℹ tests 141
-ℹ suites 37
-ℹ pass 141
-ℹ fail 0
-ℹ cancelled 0
-ℹ skipped 0
-ℹ todo 0
+```text
+Backend (CE2):  141 tests | 37 suites | 0 failures
+Frontend (FE):   13 tests |  3 suites | 0 failures
 ```
 
-### Test Suite Breakdown
+### Backend Test Suite (`CE2/tests/`)
 
 1. **Authentication Tests (`tests/auth.test.js`)**
    - Validates user registration with HTTP `201` status and JSON Web Token generation.
@@ -951,6 +953,12 @@ KharchaSense incorporates rigorous automated testing covering all layers of the 
 6. **Offline Resilience & Error Handling Tests (`tests/offline.feedback.test.js`)**
    - Verifies that rejected network writes never corrupt the cloud database or leave phantom records.
    - Confirms that the frontend cleanly differentiates valid cloud ObjectIds from temporary in-memory entries.
+
+### Frontend Test Suite (`FE/tests/`)
+
+1. **Anomaly Detection Utility Tests (`FE/tests/anomaly.test.js`)**
+   - Covers `calculateMean`, `calculateStandardDeviation`, `calculateZScore`, `groupByCategory`, `calculateCategoryStats`, `detectAnomalies`, `countAnomalies`, and `getAnomalySummary`.
+   - Verifies leave-one-out baseline self-exclusion (`MIN_BASELINE_COUNT = 3`, `ANOMALY_Z_THRESHOLD = 2`), zero-variance baselines, negative/decimal amounts, and safe handling of special category keys (`__proto__`, `constructor`, `toString`).
 
 ---
 
@@ -1001,8 +1009,8 @@ KharchaSense uses a modern, decoupled cloud infrastructure designed for reliabil
    - Enforces TLS 1.3 encryption in transit and encrypted storage at rest.
    - IP access control configured to permit authorized cloud application access.
 3. **Frontend on Netlify:**
-   - Hosted on Netlify's high-performance global Content Delivery Network (CDN) at [`https://kharchasense.netlify.app`](https://kharchasense.netlify.app/).
-   - In production, the frontend dynamically resolves its host environment and routes all `apiClient` requests directly to `https://kharchasense-api.onrender.com`.
+   - Builds the React + Vite application from `FE/` (`npm run build`) and hosts static assets on Netlify's CDN at [`https://kharchasense.netlify.app`](https://kharchasense.netlify.app/).
+   - In production, `FE/src/api/client.js` reads `VITE_API_URL` (defaulting to `http://localhost:5000` in local dev) to route all Axios requests directly to the Express API on Render.
 
 ---
 
