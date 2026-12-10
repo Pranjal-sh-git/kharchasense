@@ -2,6 +2,7 @@ require('dotenv').config();
 const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
+const connectDB = require('./config/db');
 
 // Initialize Express 5 application
 const app = express();
@@ -10,14 +11,17 @@ const app = express();
 app.use(helmet());
 
 // ─── CORS Configuration ────────────────────────────────────────────────────────
-const configuredFrontend = process.env.FRONTEND_URL;
+const configuredFrontends = (process.env.FRONTEND_URL || '')
+  .split(',')
+  .map((url) => url.trim().replace(/\/+$/, ''))
+  .filter(Boolean);
 const allowedOrigins = [
-  configuredFrontend,
+  ...configuredFrontends,
   'http://localhost:5173',
   'http://127.0.0.1:5173',
   'http://localhost:3000',
   'http://127.0.0.1:3000'
-].filter(Boolean);
+];
 
 const corsOptions = {
   origin: (origin, callback) => {
@@ -77,6 +81,19 @@ app.get('/api/health', (req, res) => {
 });
 
 // ─── Core API Route Modules ───────────────────────────────────────────────────
+app.use('/api', async (req, res, next) => {
+  // Ensure warm DB connection in Vercel serverless functions without affecting local/tests
+  if (!process.env.VERCEL || req.path === '/health') {
+    return next();
+  }
+  try {
+    await connectDB();
+    return next();
+  } catch (err) {
+    return next(err);
+  }
+});
+
 const authRoutes = require('./routes/authRoutes');
 const transactionRoutes = require('./routes/transactionRoutes');
 const analyticsRoutes = require('./routes/analyticsRoutes');
